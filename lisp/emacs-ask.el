@@ -371,6 +371,8 @@ Omit commands that no longer exist or are no longer interactive."
          (keys (emacs-ask--keys command)))
     (unless (and (stringp translated) (not (string-blank-p translated)) (equal original live))
       (user-error "Translation is missing or its source changed; update the index"))
+    (unless (string-match-p "\\cC" translated)
+      (user-error "Translator returned no Chinese text; try a stronger model or custom translator"))
     (with-help-window "*emacs-ask translation*"
       (princ (format "%s\nKeys: %s\n\nChinese translation (verify against original):\n\n%s\n\nOriginal:\n\n%s\n"
                      command (if keys (string-join keys ", ") (concat "M-x " (symbol-name command)))

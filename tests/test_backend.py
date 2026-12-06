@@ -24,6 +24,7 @@ class State:
     fail_after = None
     wrong_dim = False
     corrupt_translation = False
+    signature_only = False
     change_digest = False
 
 
@@ -76,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/chat":
             s.chats += 1
             original = data["messages"][-1]["content"]
-            text = "中文：" + (original.replace("[[EA0]]", "") if s.corrupt_translation else original)
+            text = "(fn START END)" if s.signature_only else "中文：" + (original.replace("[[EA0]]", "") if s.corrupt_translation else original)
             return self.reply(200, {"message": {"content": text}, "done": True, "done_reason": "stop"})
         self.reply(404, {"error": "unknown"})
 
@@ -242,6 +243,22 @@ class BackendTests(unittest.TestCase):
         self.state.corrupt_translation = True
         self.assertIn("changed protected", self.cli("translate", "find-file", extra=extra, ok=False))
         self.assertEqual(self.cli("status")["cached_translations"], 1)
+
+    def test_signature_only_translation_rejected_and_not_cached(self):
+        doc = "Delete the text between START and END.\n\n(fn START END)"
+        self.rows.append({"name": "delete-region", "documentation": doc})
+        self.write()
+        self.index()
+        extra = ("--translation-model", "qwen3:0.6b")
+        self.state.signature_only = True
+        self.assertIn("no Chinese prose", self.cli("translate", "delete-region", extra=extra, ok=False))
+        self.assertEqual(self.cli("status")["cached_translations"], 0)
+        self.state.signature_only = False
+        result = self.cli("translate", "delete-region", extra=extra)
+        self.assertTrue(result["translation"].endswith("\n\n(fn START END)"))
+        self.assertEqual(result["translation"].count("(fn START END)"), 1)
+        self.assertEqual(result["original"], doc)
+        self.assertFalse(result["cached"])
 
     def test_nonlocal_and_remote_model_rejected(self):
         self.assertIn("loopback", self.cli("index", self.export, extra=("--url", "http://example.org:11434"), ok=False))
